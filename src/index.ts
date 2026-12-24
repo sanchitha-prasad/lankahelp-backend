@@ -5,7 +5,8 @@ import express from "express";
 import { Server as SocketServer } from "socket.io";
 import { isPayHereConfigured } from "./lib/payhere.js";
 import { prisma } from "./lib/prisma.js";
-import { isSmsConfigured } from "./lib/sms.js";
+import { isSmsConfigured, sendNotifySms } from "./lib/sms.js";
+import { haversineKm } from "./lib/validators.js";
 import { adminRouter } from "./routes/admin.js";
 import { authRouter } from "./routes/auth.js";
 import { createJobsRouter } from "./routes/jobs.js";
@@ -52,24 +53,62 @@ app.use("/api/wallet", walletRouter);
 app.use("/api/admin", adminRouter);
 
 // Real-time WebSocket channels for live GPS & dispatch
+const arrivalStreak = new Map<string, number>();
+
 io.on("connection", (socket) => {
   socket.on("join:job", (jobId: string) => socket.join(`job:${jobId}`));
   socket.on("join:provider", (providerId: string) => socket.join(`provider:${providerId}`));
 
   socket.on("gps:update", async (payload: { jobId: string; lat: number; lng: number }) => {
-    if (!payload?.jobId) return;
-    await prisma.job
+    if (!payload?.jobId || typeof payload.lat !== "number" || typeof payload.lng !== "number") return;
+    const job = await prisma.job
       .update({
         where: { id: payload.jobId },
         data: { providerLat: payload.lat, providerLng: payload.lng },
+        select: { id: true, status: true, customerLat: true, customerLng: true },
       })
-      .catch(() => {});
+      .catch(() => null);
+
     io.to(`job:${payload.jobId}`).emit("gps:location", {
       jobId: payload.jobId,
       lat: payload.lat,
       lng: payload.lng,
       at: Date.now(),
     });
+
+    if (!job || job.status !== "EN_ROUTE") {
+      arrivalStreak.delete(payload.jobId);
+      return;
+    }
+
+    // Auto-arrival geofence: 2 consecutive GPS pings within 100m (0.1 km)
+    const distKm = haversineKm(payload.lat, payload.lng, job.customerLat, job.customerLng);
+    if (distKm <= 0.1) {
+      const streak = (arrivalStreak.get(job.id) ?? 0) + 1;
+      if (streak >= 2) {
+        arrivalStreak.delete(job.id);
+        const arrivedJob = await prisma.job
+          .update({
+            where: { id: job.id },
+            data: { status: "ARRIVED" },
+            include: { provider: true, service: true, quoteItems: true },
+          })
+          .catch(() => null);
+        if (arrivedJob) {
+          io.to(`job:${job.id}`).emit("job:status", arrivedJob);
+          if (isSmsConfigured()) {
+            sendNotifySms(
+              arrivedJob.customerPhone,
+              `LankaHelp: Your provider has arrived! Share Arrival PIN ${arrivedJob.arrivalPin} when they are at your door.`
+            ).catch(() => {});
+          }
+        }
+      } else {
+        arrivalStreak.set(job.id, streak);
+      }
+    } else {
+      arrivalStreak.delete(job.id);
+    }
   });
 });
 
