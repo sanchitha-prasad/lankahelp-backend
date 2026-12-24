@@ -1,0 +1,167 @@
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id           String    @id @default(cuid())
+  phone        String    @unique
+  role         String    @default("CUSTOMER") // CUSTOMER | PROVIDER | ADMIN
+  otpCode      String?
+  otpExpiresAt DateTime?
+  createdAt    DateTime  @default(now())
+  updatedAt    DateTime  @updatedAt
+  provider     Provider?
+}
+
+model Provider {
+  id               String      @id @default(cuid())
+  userId           String      @unique
+  user             User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  name             String
+  initials         String
+  bio              String      @default("")
+  nic              String?
+  nicFrontUrl      String?
+  nicBackUrl       String?
+  selfieUrl        String?
+  policeDocUrl     String?
+  kycNotes         String?
+  kycStatus        String      @default("NOT_STARTED") // NOT_STARTED | PENDING_REVIEW | VERIFIED_PRO | ACTION_REQUIRED
+  badges           String      @default("[]") // JSON array of TrustBadge
+  vehiclePlate     String?
+  emergencyContact String?
+  bankName         String?
+  bankAccountNo    String?
+  bankHolder       String?
+  online           Boolean     @default(false)
+  baseTown         String      @default("Colombo")
+  baseLat          Float       @default(6.9271)
+  baseLng          Float       @default(79.8612)
+  radiusKm         Int         @default(10)
+  rating           Float       @default(5.0)
+  jobsDone         Int         @default(0)
+  walletAvailable  Int         @default(0)
+  walletPending    Int         @default(0)
+  walletCredit     Int         @default(1000)
+  createdAt        DateTime    @default(now())
+  updatedAt        DateTime    @updatedAt
+  services         Service[]
+  jobs             Job[]
+  txns             WalletTxn[]
+  payouts          PayoutRequest[]
+}
+
+model Service {
+  id                String   @id @default(cuid())
+  providerId        String
+  provider          Provider @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  categoryId        String
+  title             String
+  model             String   // FIXED | PER_UNIT | HOURLY | VISIT_QUOTE
+  price             Int
+  baseFee           Int?
+  unitLabel         String?
+  minHours          Int?
+  nightSurchargePct Int?
+  createdAt         DateTime @default(now())
+  jobs              Job[]
+}
+
+model Job {
+  id             String        @id
+  trackToken     String        @unique
+  customerPhone  String
+  providerId     String
+  provider       Provider      @relation(fields: [providerId], references: [id])
+  serviceId      String
+  service        Service       @relation(fields: [serviceId], references: [id])
+  categoryId     String
+  quantity       Int           @default(1)
+  description    String?
+  landmark       String?
+  customerLat    Float
+  customerLng    Float
+  providerLat    Float
+  providerLng    Float
+  status         String        @default("REQUESTED") // REQUESTED | ACCEPTED | EN_ROUTE | ARRIVED | IN_PROGRESS | COMPLETED | CANCELLED
+  arrivalPin     String
+  completionPin  String
+  basePrice      Int
+  surcharge      Int           @default(0)
+  trustFee       Int           @default(100)
+  totalPrice     Int
+  paymentMethod  String        // DIGITAL | CASH_BOOKING_FEE | CASH_NIC
+  paymentStatus  String        @default("PENDING") // PENDING | PAID | CASH
+  quoteStatus    String?       // PENDING | APPROVED | DECLINED
+  beforePhotoUrl String?
+  afterPhotoUrl  String?
+  rating         Int?
+  createdAt      DateTime      @default(now())
+  updatedAt      DateTime      @updatedAt
+  quoteItems     QuoteItem[]
+  safetyEvents   SafetyEvent[]
+}
+
+model QuoteItem {
+  id     String @id @default(cuid())
+  jobId  String
+  job    Job    @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  label  String
+  amount Int
+}
+
+model WalletTxn {
+  id         String   @id @default(cuid())
+  providerId String
+  provider   Provider @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  jobId      String?
+  label      String
+  amount     Int
+  kind       String   // EARNING | COMMISSION | WITHDRAWAL | TOPUP | FEE
+  createdAt  DateTime @default(now())
+}
+
+model SafetyEvent {
+  id        String   @id @default(cuid())
+  jobId     String
+  job       Job      @relation(fields: [jobId], references: [id], onDelete: Cascade)
+  actorRole String   // CUSTOMER | PROVIDER
+  kind      String   // SOS | UNSAFE_DECLINE | GPS_LOG
+  lat       Float
+  lng       Float
+  note      String?
+  createdAt DateTime @default(now())
+}
+
+model Payment {
+  id               String   @id @default(cuid())
+  orderId          String   @unique
+  kind             String   // JOB | BOOKING_FEE | TOPUP
+  jobId            String?
+  providerId       String?
+  amount           Int
+  currency         String   @default("LKR")
+  status           String   @default("PENDING") // PENDING | PAID | FAILED
+  payherePaymentId String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+}
+
+model PayoutRequest {
+  id            String    @id @default(cuid())
+  providerId    String
+  provider      Provider  @relation(fields: [providerId], references: [id], onDelete: Cascade)
+  amount        Int
+  bankName      String
+  bankAccountNo String
+  bankHolder    String
+  status        String    @default("PENDING") // PENDING | PAID
+  reference     String?
+  createdAt     DateTime  @default(now())
+  paidAt        DateTime?
+}

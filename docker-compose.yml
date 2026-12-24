@@ -1,0 +1,16 @@
+services:
+  postgres:
+    image: postgis/postgis:16-3.4
+    container_name: lankahelp-postgres
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: lankahelp
+      POSTGRES_PASSWORD: lankahelp
+      POSTGRES_DB: lankahelp
+    ports:
+      - "5432:5432"
+    volumes:
+      - pgdata:/var/lib/postgresql/data
+
+volumes:
+  pgdata:
