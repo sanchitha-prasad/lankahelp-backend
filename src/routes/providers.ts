@@ -12,6 +12,7 @@ providersRouter.get("/", async (req, res) => {
   const cat = typeof req.query.cat === "string" ? req.query.cat : undefined;
 
   const providers = await prisma.provider.findMany({
+    where: { walletCredit: { gt: 0 } },
     include: { services: true },
   });
 
