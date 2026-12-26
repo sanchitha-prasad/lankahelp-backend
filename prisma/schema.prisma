@@ -87,6 +87,9 @@ model Job {
   scheduledFor   String?
   customerLat    Float
   customerLng    Float
+  dropLat        Float?
+  dropLng        Float?
+  dropAddress    String?
   providerLat    Float
   providerLng    Float
   status         String        @default("REQUESTED") // REQUESTED | ACCEPTED | EN_ROUTE | ARRIVED | IN_PROGRESS | COMPLETED | CANCELLED
