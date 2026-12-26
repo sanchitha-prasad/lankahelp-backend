@@ -84,6 +84,7 @@ model Job {
   quantity       Int           @default(1)
   description    String?
   landmark       String?
+  scheduledFor   String?
   customerLat    Float
   customerLng    Float
   providerLat    Float

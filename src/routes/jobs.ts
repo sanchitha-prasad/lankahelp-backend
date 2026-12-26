@@ -19,6 +19,7 @@ export function createJobsRouter(io: SocketServer) {
     customerLng: z.number(),
     landmark: z.string().optional(),
     description: z.string().optional(),
+    scheduledFor: z.string().max(120).optional(),
     quantity: z.number().int().min(1).default(1),
     paymentMethod: z.enum(["DIGITAL", "CASH_BOOKING_FEE", "CASH_NIC"]),
   });
@@ -59,6 +60,7 @@ export function createJobsRouter(io: SocketServer) {
         quantity,
         description: parsed.data.description,
         landmark: parsed.data.landmark,
+        scheduledFor: parsed.data.scheduledFor,
         customerLat: parsed.data.customerLat,
         customerLng: parsed.data.customerLng,
         providerLat: provider.baseLat,
@@ -80,9 +82,10 @@ export function createJobsRouter(io: SocketServer) {
     // Send instant Notify.lk SMS alert to provider when configured
     if (isSmsConfigured() && provider.user?.phone) {
       const spot = parsed.data.landmark ? ` near ${parsed.data.landmark}` : "";
+      const when = parsed.data.scheduledFor ? ` [${parsed.data.scheduledFor}]` : "";
       sendNotifySms(
         provider.user.phone,
-        `LankaHelp: New job #${job.id} (${service.title})${spot}. Open your Provider Dashboard to accept.`
+        `LankaHelp: New job #${job.id} (${service.title})${when}${spot}. Open your Provider Dashboard to accept.`
       ).catch((e) => console.error("Job alert SMS error:", e));
     }
 
